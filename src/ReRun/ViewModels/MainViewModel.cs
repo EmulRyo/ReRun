@@ -256,6 +256,7 @@ public sealed class MainViewModel : ObservableObject
         if (items.Count == 0 || IsBusy) return;
         IsBusy = true;
         var progress = new Progress<string>(s => Status = s);
+        int launched = 0;
         try
         {
             var results = await Task.Run(() => _restorer.Restore(items, progress));
@@ -269,7 +270,7 @@ public sealed class MainViewModel : ObservableObject
             SaveState();
             OnPropertyChanged(nameof(HasClosedItems));
 
-            int launched = results.Count(r => r.Outcome == RestoreOutcome.Launched);
+            launched = results.Count(r => r.Outcome == RestoreOutcome.Launched);
             int running = results.Count(r => r.Outcome == RestoreOutcome.AlreadyRunning);
             int failed = results.Count(r => r.Outcome == RestoreOutcome.Failed);
             Status = $"Restored {launched}, skipped {running} already running" + (failed > 0 ? $", {failed} failed." : ".");
@@ -284,6 +285,16 @@ public sealed class MainViewModel : ObservableObject
         {
             IsBusy = false;
         }
+
+        // Rescan so the relaunched apps, processes and services show up in the list again.
+        // Freshly launched apps need a moment to start and open their main window,
+        // otherwise they would be classified as background processes or missed entirely.
+        if (launched > 0)
+        {
+            Status = "Waiting for restored items to start...";
+            await Task.Delay(TimeSpan.FromSeconds(3));
+        }
+        await ScanAsync();
     }
 
     private void ForgetSelected()
