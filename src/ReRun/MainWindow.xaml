@@ -29,9 +29,11 @@
         <!-- Header -->
         <DockPanel Grid.Row="0" Margin="0,0,0,16">
             <StackPanel DockPanel.Dock="Right" Orientation="Horizontal" VerticalAlignment="Top" Margin="0,-12,-20,0">
-                <Button Style="{StaticResource CaptionButton}" Content="&#xE921;" ToolTip="Minimize" Click="MinimizeButton_Click" />
-                <Button Style="{StaticResource CaptionMaximizeButton}" Click="MaximizeButton_Click" />
-                <Button Style="{StaticResource CaptionCloseButton}" Content="&#xE8BB;" ToolTip="Close" Click="CloseButton_Click" />
+                <!-- Windows sees these as its own caption buttons (see MainWindow.WndProc): it shows the
+                     tooltips and the Snap Layouts flyout, and the clicks arrive as non-client messages. -->
+                <Button x:Name="MinimizeButton" Style="{StaticResource CaptionButton}" Content="&#xE921;" Click="MinimizeButton_Click" />
+                <Button x:Name="MaximizeButton" Style="{StaticResource CaptionMaximizeButton}" Click="MaximizeButton_Click" />
+                <Button x:Name="CloseButton" Style="{StaticResource CaptionCloseButton}" Content="&#xE8BB;" Click="CloseButton_Click" />
             </StackPanel>
             <Image x:Name="LogoImage" DockPanel.Dock="Left" Width="40" Height="40" Margin="0,0,12,0"
                    VerticalAlignment="Center" RenderOptions.BitmapScalingMode="HighQuality" />
