@@ -2,6 +2,8 @@
 
 Free RAM before launching a heavy program, then bring everything back afterwards.
 
+![ReRun main window](docs/screenshot.png)
+
 - Scans **applications** (programs with a window), **background processes** and **services**.
   Critical Windows, shell, audio and security processes/services are never listed.
 - Select what to close and press **FREE RAM**. Apps are asked to close gracefully and are
