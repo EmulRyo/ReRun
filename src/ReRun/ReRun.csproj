@@ -7,6 +7,7 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ApplicationIcon>Assets\ReRun.ico</ApplicationIcon>
     <AssemblyName>ReRun</AssemblyName>
     <RootNamespace>ReRun</RootNamespace>
     <Product>ReRun</Product>
@@ -16,6 +17,10 @@
   <ItemGroup>
     <PackageReference Include="System.Management" Version="9.0.0" />
     <PackageReference Include="System.ServiceProcess.ServiceController" Version="9.0.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Resource Include="Assets\ReRun.ico" />
   </ItemGroup>
 
   <ItemGroup>

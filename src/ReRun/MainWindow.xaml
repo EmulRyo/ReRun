@@ -3,6 +3,7 @@
         xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
         xmlns:models="clr-namespace:ReRun.Models"
         Title="ReRun — Free RAM, restore later"
+        Icon="Assets/ReRun.ico"
         Width="1200" Height="780" MinWidth="960" MinHeight="600"
         WindowStartupLocation="CenterScreen"
         Background="{StaticResource BgBrush}"
