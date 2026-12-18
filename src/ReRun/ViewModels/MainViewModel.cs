@@ -211,17 +211,13 @@ public sealed class MainViewModel : ObservableObject
 
         IsBusy = true;
         var progress = new Progress<string>(s => Status = s);
+        // Progress<T> posts back to the UI thread, so each item shows up in Activity as soon as it is done.
+        var itemDone = new Progress<CloseResult>(OnItemClosed);
         try
         {
+            Log($"Freeing {selected.Count} item(s)...");
             long before = MemoryInfo.Get().AvailableBytes;
-            var results = await _closer.FreeAsync(selected, TimeSpan.FromSeconds(GracefulTimeoutSeconds), progress);
-
-            foreach (var r in results)
-            {
-                Log(r.Message);
-                foreach (var closed in r.Closed)
-                    RememberClosed(closed);
-            }
+            var results = await _closer.FreeAsync(selected, TimeSpan.FromSeconds(GracefulTimeoutSeconds), progress, itemDone);
 
             Status = "Waiting for memory to settle...";
             await Task.Delay(1500);
@@ -249,6 +245,20 @@ public sealed class MainViewModel : ObservableObject
             IsBusy = false;
         }
         await ScanAsync();
+    }
+
+    private void OnItemClosed(CloseResult r)
+    {
+        Log(r.Message);
+        foreach (var closed in r.Closed)
+            RememberClosed(closed);
+
+        // Drop it from the list right away; the rescan at the end rebuilds the list anyway.
+        if (r.Success && _items.Remove(r.Item))
+        {
+            r.Item.PropertyChanged -= OnItemPropertyChanged;
+            RefreshCounts();
+        }
     }
 
     private async Task RestoreAsync(List<ClosedItem> items)

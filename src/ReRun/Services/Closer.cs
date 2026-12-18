@@ -15,37 +15,48 @@ public sealed class Closer
 {
     private static readonly TimeSpan ServiceTimeout = TimeSpan.FromSeconds(30);
 
+    /// <summary>
+    /// Closes the items and returns every result. Blocking work runs off the calling thread, and
+    /// each result is also reported through <paramref name="itemDone"/> as soon as that item is
+    /// finished, so the UI can show progress while the rest are still closing.
+    /// </summary>
     public async Task<List<CloseResult>> FreeAsync(
-        IReadOnlyList<ScanItem> items, TimeSpan gracefulTimeout, IProgress<string>? progress, CancellationToken ct = default)
+        IReadOnlyList<ScanItem> items, TimeSpan gracefulTimeout, IProgress<string>? progress,
+        IProgress<CloseResult>? itemDone = null, CancellationToken ct = default)
     {
         var results = new List<CloseResult>();
+        void Done(CloseResult r)
+        {
+            results.Add(r);
+            itemDone?.Report(r);
+        }
 
         var apps = items.Where(i => i.Kind == ItemKind.Application).ToList();
         var background = items.Where(i => i.Kind == ItemKind.BackgroundProcess).ToList();
         var services = items.Where(i => i.Kind == ItemKind.Service).ToList();
 
         if (apps.Count > 0)
-            results.AddRange(await CloseAppsAsync(apps, gracefulTimeout, progress, ct));
+            await Task.Run(() => CloseAppsAsync(apps, gracefulTimeout, progress, Done, ct), ct);
 
         foreach (var item in background)
         {
             ct.ThrowIfCancellationRequested();
             progress?.Report($"Ending {item.Name}...");
-            results.Add(KillGroup(item, forced: false));
+            Done(await Task.Run(() => KillGroup(item, forced: false), ct));
         }
 
         foreach (var item in services)
         {
             ct.ThrowIfCancellationRequested();
             progress?.Report($"Stopping service {item.Name}...");
-            results.Add(await Task.Run(() => StopService(item), ct));
+            Done(await Task.Run(() => StopService(item), ct));
         }
 
         return results;
     }
 
-    private static async Task<List<CloseResult>> CloseAppsAsync(
-        List<ScanItem> apps, TimeSpan timeout, IProgress<string>? progress, CancellationToken ct)
+    private static async Task CloseAppsAsync(
+        List<ScanItem> apps, TimeSpan timeout, IProgress<string>? progress, Action<CloseResult> done, CancellationToken ct)
     {
         progress?.Report($"Asking {apps.Count} app(s) to close...");
 
@@ -61,19 +72,30 @@ public sealed class Closer
             }
         }
 
+        // Report each app as soon as it has closed on its own, instead of waiting for all of them.
+        var pending = new List<ScanItem>(apps);
         var deadline = DateTime.UtcNow + timeout;
-        while (DateTime.UtcNow < deadline && apps.Any(a => AnyAlive(a.Pids)))
-            await Task.Delay(250, ct);
-
-        var results = new List<CloseResult>();
-        foreach (var app in apps)
+        while (true)
         {
+            foreach (var app in pending.Where(a => !AnyAlive(a.Pids)).ToList())
+            {
+                pending.Remove(app);
+                done(KillGroup(app, forced: false));
+            }
+            if (pending.Count == 0 || DateTime.UtcNow >= deadline)
+                break;
+            progress?.Report($"Waiting for {pending.Count} app(s) to close: {string.Join(", ", pending.Select(a => a.Name))}");
+            await Task.Delay(250, ct);
+        }
+
+        foreach (var app in pending)
+        {
+            ct.ThrowIfCancellationRequested();
             bool forced = AnyAlive(app.Pids);
             if (forced)
                 progress?.Report($"{app.Name} did not close in time, forcing it...");
-            results.Add(KillGroup(app, forced));
+            done(KillGroup(app, forced));
         }
-        return results;
     }
 
     /// <summary>Kills every remaining process of the item's executable (but not their unrelated children).</summary>
