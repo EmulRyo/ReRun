@@ -33,22 +33,35 @@ public sealed class SystemLauncher : ILauncher
             if (string.IsNullOrEmpty(item.ExePath) || !File.Exists(item.ExePath))
                 throw new FileNotFoundException("Executable not found.", item.ExePath);
             file = item.ExePath;
+
+            // A tray or background program started without its usual sign-in flag
+            // (such as --minimized) would think the user opened it and show its window.
+            if (item.Kind == ItemKind.BackgroundProcess && string.IsNullOrWhiteSpace(args))
+                args = AutostartLookup.FindArguments(item.ExePath) ?? "";
         }
+
+        // Minimized or tray programs come back minimized and without taking the focus.
+        int showCmd = item.StartQuietly ? NativeMethods.SW_SHOWMINNOACTIVE : NativeMethods.SW_SHOWNORMAL;
 
         Exception? shellError = null;
         RunOnStaThread(() =>
         {
-            try { ShellExecuteUnelevated(file, args, dir); }
+            try { ShellExecuteUnelevated(file, args, dir, showCmd); }
             catch (Exception ex) { shellError = ex; }
         });
 
-        if (shellError is null)
-            return;
+        if (shellError is not null)
+        {
+            // Fallback: start it directly (it will inherit ReRun's elevation).
+            var psi = new ProcessStartInfo(file, args) { UseShellExecute = true };
+            if (!string.IsNullOrEmpty(dir)) psi.WorkingDirectory = dir;
+            if (item.StartQuietly) psi.WindowStyle = ProcessWindowStyle.Minimized;
+            Process.Start(psi);
+        }
 
-        // Fallback: start it directly (it will inherit ReRun's elevation).
-        var psi = new ProcessStartInfo(file, args) { UseShellExecute = true };
-        if (!string.IsNullOrEmpty(dir)) psi.WorkingDirectory = dir;
-        Process.Start(psi);
+        // Many programs ignore the requested window state; minimize what they open anyway.
+        if (item.StartQuietly)
+            QuietWindowGuard.Watch(item);
     }
 
     public void StartService(string serviceName)
@@ -65,7 +78,7 @@ public sealed class SystemLauncher : ILauncher
     /// the shell's (non-elevated) token. See Raymond Chen, "How can I launch an unelevated
     /// process from my elevated process".
     /// </summary>
-    private static void ShellExecuteUnelevated(string file, string args, string dir)
+    private static void ShellExecuteUnelevated(string file, string args, string dir, int showCmd)
     {
         const int SWC_DESKTOP = 8;
         const int SWFO_NEEDDISPATCH = 1;
@@ -92,7 +105,7 @@ public sealed class SystemLauncher : ILauncher
             var view = browser.QueryActiveShellView();
             dynamic folderView = view.GetItemObject(SVGIO_BACKGROUND, ref IID_IDispatch);
             dynamic shellDispatch = folderView.Application;
-            shellDispatch.ShellExecute(file, args, dir, "open", 1 /* SW_SHOWNORMAL */);
+            shellDispatch.ShellExecute(file, args, dir, "open", showCmd);
         }
         finally
         {

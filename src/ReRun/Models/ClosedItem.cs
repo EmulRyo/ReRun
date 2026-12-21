@@ -18,6 +18,22 @@ public sealed class ClosedItem : ObservableObject
     public string? ServiceName { get; set; }
     public DateTime ClosedAt { get; set; }
 
+    /// <summary>
+    /// Key of the program that started this one when it was closed. Restore brings it back by
+    /// relaunching that program, not by launching it directly.
+    /// </summary>
+    public string? LaunchedByKey { get; set; }
+
+    /// <summary>True when every window of the app was minimized when ReRun closed it.</summary>
+    public bool WasMinimized { get; set; }
+
+    /// <summary>
+    /// Relaunch without bringing it to the front: it was minimized, or had no visible window
+    /// at all (it lived in the notification area or ran in the background).
+    /// </summary>
+    [JsonIgnore]
+    public bool StartQuietly => Kind == ItemKind.BackgroundProcess || (Kind == ItemKind.Application && WasMinimized);
+
     [JsonIgnore]
     public bool IsSelected
     {

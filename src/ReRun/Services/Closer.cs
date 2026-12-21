@@ -64,12 +64,16 @@ public sealed class Closer
         var windows = WindowEnumerator.GetAppWindows();
         foreach (var app in apps)
         {
-            foreach (var pid in app.Pids)
-            {
-                if (!windows.TryGetValue(pid, out var hwnds)) continue;
-                foreach (var hwnd in hwnds)
-                    NativeMethods.PostMessage(hwnd, NativeMethods.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
-            }
+            var appWindows = app.Pids
+                .SelectMany(pid => windows.TryGetValue(pid, out var hwnds) ? hwnds : [])
+                .Distinct()
+                .ToList();
+
+            // Remember it so Restore can bring it back minimized instead of in front.
+            app.WasMinimized = appWindows.Count > 0 && appWindows.All(NativeMethods.IsIconic);
+
+            foreach (var hwnd in appWindows)
+                NativeMethods.PostMessage(hwnd, NativeMethods.WM_CLOSE, IntPtr.Zero, IntPtr.Zero);
         }
 
         // Report each app as soon as it has closed on its own, instead of waiting for all of them.

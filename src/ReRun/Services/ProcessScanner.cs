@@ -21,6 +21,7 @@ public static class ProcessScanner
             .GroupBy(p => KeyFor(p.ExePath!, p.Aumid));
 
         var items = new List<ScanItem>();
+        var roots = new Dictionary<string, ProcInfo>();
         foreach (var group in candidates)
         {
             var procs = group.ToList();
@@ -35,6 +36,7 @@ public static class ProcessScanner
                 .Where(p => !pidSet.Contains(p.ParentPid))
                 .OrderBy(p => p.StartTime ?? DateTime.MaxValue)
                 .FirstOrDefault() ?? first;
+            roots[group.Key] = root;
 
             string exePath = first.ExePath!;
             items.Add(new ScanItem
@@ -52,7 +54,28 @@ public static class ProcessScanner
                 Icon = IconCache.Get(exePath),
             });
         }
+
+        var shown = items.Select(i => i.Key).ToHashSet();
+        var byPid = snapshot.Processes.GroupBy(p => p.Pid).ToDictionary(g => g.Key, g => g.First());
+        foreach (var item in items)
+            item.ParentKey = FindParentKey(roots[item.Key], byPid, shown);
         return items;
+    }
+
+    /// <summary>
+    /// The key of the listed program whose process started <paramref name="root"/>, or null.
+    /// Such a helper (a daemon, a renderer, a crash handler...) is started by that program with
+    /// arguments and context of its own, so it should come back through it and not on its own.
+    /// </summary>
+    private static string? FindParentKey(ProcInfo root, Dictionary<int, ProcInfo> byPid, HashSet<string> shownKeys)
+    {
+        if (!byPid.TryGetValue(root.ParentPid, out var parent) || string.IsNullOrEmpty(parent.ExePath))
+            return null;
+        // The parent exited and its PID was reused by a newer process.
+        if (parent.StartTime is { } ps && root.StartTime is { } rs && ps > rs)
+            return null;
+        string key = KeyFor(parent.ExePath, parent.Aumid);
+        return shownKeys.Contains(key) ? key : null;
     }
 
     private static string GetDisplayName(string exePath, string processName)

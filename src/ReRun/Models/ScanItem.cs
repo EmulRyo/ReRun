@@ -27,9 +27,15 @@ public sealed class ScanItem : ObservableObject
 
     public string? ServiceName { get; init; }
 
+    /// <summary>Key of the listed program that started this one (it is one of its helpers), if any.</summary>
+    public string? ParentKey { get; set; }
+
     public IReadOnlyList<int> Pids { get; init; } = [];
 
     public long MemoryBytes { get; init; }
+
+    /// <summary>Set when closing: every window of the app was minimized.</summary>
+    public bool WasMinimized { get; set; }
 
     /// <summary>True for services hosted in a process shared with other services.</summary>
     public bool IsSharedMemory { get; init; }
@@ -60,6 +66,8 @@ public sealed class ScanItem : ObservableObject
         WorkingDirectory = WorkingDirectory,
         Aumid = Aumid,
         ServiceName = ServiceName,
+        WasMinimized = WasMinimized,
+        LaunchedByKey = ParentKey,
         ClosedAt = DateTime.Now,
     };
 }
